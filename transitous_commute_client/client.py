@@ -19,7 +19,7 @@ from .us_states import STATE_NAMES, us_states
 APP_NAME = 'transitous-commute-client'
 VERSION = '0.1.0'
 BASE = 'https://api.transitous.org/api/'
-DAILY_CAP = 25
+DAILY_CAP = 100  # Transitous asks for coordination above ~720 requests a day
 MAX_BYTES = 1048576  # live plan answers ran ~300 KB (10 itineraries, 2026-12-16)
 SAME_PLACE_M = 1000
 # Places do not move: a resolved place is reused for 90 days, a refused one for

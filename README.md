@@ -15,7 +15,7 @@ It is deliberately strict:
   7; request errors and lookups skipped by the daily cap are never saved.
 - **Unknown stays unknown.** Errors, timeouts and malformed answers return `None`; only a
   completed search with no itineraries is reported as `no-route`.
-- **Light on the service.** At most 25 requests per day (geocoding and planning together),
+- **Light on the service.** At most 100 requests per day (geocoding and planning together),
   one-day caching, no retries, 15-second timeout, 1 MB response cap (a real 10-trip answer is about 300 KB), Transitous host only.
 
 ## Use
@@ -39,7 +39,7 @@ Requests require `curl` on the PATH.
 
 This client follows the [Transitous API usage policy](https://transitous.org/api/):
 
-- It is open source (MIT) and non-commercial, and it is light on resources (25 requests/day).
+- It is open source (MIT) and non-commercial, and it is light on resources (at most 100 requests a day, well under the ~720 at which Transitous asks to be contacted).
 - Every request sends a `User-Agent` with the application name, client version and a way of
   contact: `transitous-commute-client/0.1.0 (<contact URL>)`.
 - **If you display results, link to <https://transitous.org/sources/> in a visible place**, and
