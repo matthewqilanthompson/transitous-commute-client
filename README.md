@@ -13,7 +13,7 @@ It is deliberately strict:
 - **Unknown stays unknown.** Errors, timeouts and malformed answers return `None`; only a
   completed search with no itineraries is reported as `no-route`.
 - **Light on the service.** At most 25 requests per day (geocoding and planning together),
-  one-day caching, no retries, 15-second timeout, 256 KB response cap, Transitous host only.
+  one-day caching, no retries, 15-second timeout, 1 MB response cap (a real 10-trip answer is about 300 KB), Transitous host only.
 
 ## Use
 

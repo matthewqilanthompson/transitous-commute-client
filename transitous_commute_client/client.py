@@ -20,7 +20,7 @@ APP_NAME = 'transitous-commute-client'
 VERSION = '0.1.0'
 BASE = 'https://api.transitous.org/api/'
 DAILY_CAP = 25
-MAX_BYTES = 262144
+MAX_BYTES = 1048576  # live plan answers ran ~300 KB (10 itineraries, 2026-12-16)
 MODES = {'BUS': 'BUS', 'COACH': 'INTERCITY_BUS', 'TRAM': 'TRAM', 'SUBWAY': 'SUBWAY',
          'FERRY': 'FERRY', 'REGIONAL_RAIL': 'RAIL', 'SUBURBAN': 'COMMUTER_TRAIN',
          'HIGHSPEED_RAIL': 'HIGH_SPEED_TRAIN', 'LONG_DISTANCE': 'HEAVY_RAIL',

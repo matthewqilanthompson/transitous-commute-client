@@ -129,3 +129,12 @@ def test_http_and_schema_errors_are_quiet_unknown(monkeypatch, capsys, code, bod
     with pytest.raises(ValueError, match='^Transitous request failed$'):
         fetch_json('https://api.transitous.org/api/v6/plan?', f'{mod.APP_NAME}/1')
     assert capsys.readouterr() == ('', '')
+
+
+def test_a_real_sized_plan_answer_is_accepted(monkeypatch):
+    """Live plan answers ran about 300 KB (10 itineraries); a 256 KB cap rejected them."""
+    import subprocess
+    body = json.dumps({'itineraries': [], 'padding': 'x' * 400_000})
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **kw:
+        subprocess.CompletedProcess(a, 0, body + '\n200', ''))
+    assert fetch_json('https://api.transitous.org/api/v6/plan?', f'{mod.APP_NAME}/1')['itineraries'] == []
