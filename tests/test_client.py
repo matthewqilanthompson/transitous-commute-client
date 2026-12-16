@@ -131,6 +131,62 @@ def test_http_and_schema_errors_are_quiet_unknown(monkeypatch, capsys, code, bod
     assert capsys.readouterr() == ('', '')
 
 
+def test_one_place_listed_as_stop_and_place_resolves_to_the_first():
+    """Live answers list a station twice, metres apart (2026-12-16 trial: 8 of 24 lookups lost)."""
+    def fetch(url, ua):
+        value = responses(url, ua)
+        if isinstance(value, list):
+            value.append({**value[0], 'lat': 39.8003, 'lon': -89.6503})  # ~40 m away
+        return value
+    calls = []
+    result = provider(fetch=lambda u, a: (calls.append(u), fetch(u, a))[1])(
+        'Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    assert result and result['status'] == 'ok'
+    assert parse_qs(urlsplit(calls[-1]).query)['fromPlace'] == ['39.8,-89.65']
+
+
+def test_same_named_places_over_a_kilometre_apart_stay_unresolved():
+    def fetch(url, ua):
+        value = responses(url, ua)
+        assert isinstance(value, list), 'must stop before planning'
+        value.append({**value[0], 'lat': 39.812})  # ~1.3 km north
+        return value
+    assert provider(fetch=fetch)('Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL) is None
+
+
+def test_place_lookups_are_reused_across_trips_and_days():
+    cache, calls = {}, []
+    def fetch(url, ua):
+        calls.append(url)
+        return responses(url, ua)
+    client = provider(cache, fetch)
+    client('Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    client('Station, Springfield, IL', 'Office, Springfield, IL', ARRIVAL)
+    assert sum('/geocode?' in u for u in calls) == 3  # the shared origin is asked once
+    later = Transitous(cache, date(2026, 3, 1), fetch=fetch, enabled=True, contact=CONTACT)
+    before = len(calls)
+    later('Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    assert len(calls) == before + 1  # 55 days on: places reused, only the plan is asked
+
+
+def test_refused_place_is_asked_again_after_a_week_and_errors_are_not_saved():
+    cache, calls = {}, []
+    def refuse(url, ua):
+        calls.append(url)
+        return []
+    provider(cache, refuse)('Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    provider(cache, refuse)('Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    assert len(calls) == 1
+    Transitous(cache, date(2026, 1, 12), fetch=refuse, enabled=True, contact=CONTACT)(
+        'Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    assert len(calls) == 2
+    def fail(url, ua):
+        raise ValueError('down')
+    fresh = {}
+    provider(fresh, fail)('Station, Springfield, IL', 'Place, Springfield, IL', ARRIVAL)
+    assert not any(k.startswith('_transitous_place') for k in fresh)
+
+
 def test_a_real_sized_plan_answer_is_accepted(monkeypatch):
     """Live plan answers ran about 300 KB (10 itineraries); a 256 KB cap rejected them."""
     import subprocess

@@ -21,6 +21,10 @@ VERSION = '0.1.0'
 BASE = 'https://api.transitous.org/api/'
 DAILY_CAP = 25
 MAX_BYTES = 1048576  # live plan answers ran ~300 KB (10 itineraries, 2026-12-16)
+SAME_PLACE_M = 1000
+# Places do not move: a resolved place is reused for 90 days, a refused one for
+# 7 (so a renamed stop is retried). Request errors are never saved.
+PLACE_DAYS = {True: 90, False: 7}
 MODES = {'BUS': 'BUS', 'COACH': 'INTERCITY_BUS', 'TRAM': 'TRAM', 'SUBWAY': 'SUBWAY',
          'FERRY': 'FERRY', 'REGIONAL_RAIL': 'RAIL', 'SUBURBAN': 'COMMUTER_TRAIN',
          'HIGHSPEED_RAIL': 'HIGH_SPEED_TRAIN', 'LONG_DISTANCE': 'HEAVY_RAIL',
@@ -60,7 +64,7 @@ def _coordinates(rows: list, address: str) -> str | None:
     state = STATE_NAMES[next(iter(states))]
     town = parts[-2] if len(parts) > 2 else parts[0]
     normalize = lambda text: re.sub(r'[^a-z0-9]', '', str(text).casefold())
-    matches = set()
+    matches = []
     for row in rows:
         if not isinstance(row, dict) or row.get('country') != 'US':
             continue
@@ -78,8 +82,24 @@ def _coordinates(rows: list, address: str) -> str | None:
                 or not math.isfinite(lat) or not math.isfinite(lon)
                 or not -90 <= lat <= 90 or not -180 <= lon <= 180):
             continue
-        matches.add(f'{lat},{lon}')
-    return next(iter(matches)) if len(matches) == 1 else None
+        matches.append((lat, lon))
+    if not matches:
+        return None
+    # One place often comes back twice (a transit stop and a map place a few
+    # metres apart). Entries within SAME_PLACE_M of the first are that place;
+    # anything farther means two different places, which stays unresolved.
+    first = matches[0]
+    if any(_distance_m(first, other) > SAME_PLACE_M for other in matches[1:]):
+        return None
+    return f'{first[0]},{first[1]}'
+
+
+def _distance_m(a: tuple, b: tuple) -> float:
+    """Great-circle distance in metres between two (lat, lon) points."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * 6371000 * math.asin(math.sqrt(h))
 
 
 def summarize(payload: dict) -> dict | None:
@@ -142,6 +162,26 @@ class Transitous:
             self.persist()
         return self.fetch(BASE + path + '?' + urlencode(query), user_agent(self.contact))
 
+    def _place(self, address: str) -> str | None:
+        """Coordinates for an address, from the saved lookup when it is recent enough."""
+        key = f'_transitous_place:v1:{address}'.casefold()
+        saved = self.cache.get(key)
+        if isinstance(saved, dict) and isinstance(saved.get('date'), str):
+            try:
+                age = (self.today - date.fromisoformat(saved['date'])).days
+            except ValueError:
+                age = None
+            if age is not None and 0 <= age < PLACE_DAYS[saved.get('coords') is not None]:
+                return saved.get('coords')
+        rows = self._request('v1/geocode', {'text': address, 'numResults': 5})
+        if rows is None:  # daily cap reached: nothing was asked, so nothing is known
+            return None
+        coords = _coordinates(rows, address)
+        self.cache[key] = {'date': self.today.isoformat(), 'coords': coords}
+        if self.persist:
+            self.persist()
+        return coords
+
     def __call__(self, origin: str, destination: str, arrival: str) -> dict | None:
         if (not self.enabled or not self.contact.startswith('https://')
                 or not self.contact.isprintable() or len(self.contact) > 200):
@@ -151,10 +191,10 @@ class Transitous:
         if isinstance(saved, dict) and saved.get('date') == self.today.isoformat():
             return saved['result']
         try:
-            start = _coordinates(self._request('v1/geocode', {'text': origin, 'numResults': 5}), origin)
+            start = self._place(origin)
             if not start:
                 return None
-            end = _coordinates(self._request('v1/geocode', {'text': destination, 'numResults': 5}), destination)
+            end = self._place(destination)
             if not end:
                 return None
             result = summarize(self._request('v6/plan', {

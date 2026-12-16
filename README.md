@@ -8,8 +8,11 @@ and how long is it, how many rides does it take, and how far is the longest walk
 It is deliberately strict:
 
 - **Off by default.** It makes no request unless it is enabled and has an `https` contact URL.
-- **Exact places only.** A geocoding result must match the name, town, state and country
-  exactly once; a fuzzy or ambiguous match returns `None` instead of a guess.
+- **Exact places only.** A geocoding result must match the name, town, state and country,
+  and every match must lie within 1 km of the first (a station is often listed both as a
+  stop and as a place); two different places return `None` instead of a guess.
+- **Places are looked up once.** A resolved place is reused for 90 days and a refused one for
+  7; request errors and lookups skipped by the daily cap are never saved.
 - **Unknown stays unknown.** Errors, timeouts and malformed answers return `None`; only a
   completed search with no itineraries is reported as `no-route`.
 - **Light on the service.** At most 25 requests per day (geocoding and planning together),
